@@ -59,6 +59,7 @@ class ReleaseContractTest < Minitest::Test
     .security-scanner-gaps.yml
     bin/dependency_audit
     bin/create_trivy_baseline.py
+    bin/review_trivy_renewal.rb
     bin/create_trivy_db_provenance.py
     bin/enforce_trivy_report.py
     bin/validate_trivy_oci_manifest.py
@@ -170,7 +171,20 @@ class ReleaseContractTest < Minitest::Test
     review_scan = read("bin/trivy_review_scan.sh")
     review_workflow = load_workflow(".github/workflows/trivy_baseline_review.yml")
     assert_equal({ "contents" => "read" }, review_workflow.fetch("permissions"))
-    assert_equal %w[workflow_dispatch], review_workflow.fetch("on").keys
+    assert_equal %w[schedule workflow_dispatch], review_workflow.fetch("on").keys.sort
+    assert_equal [{ "cron" => "23 3 * * 2" }], review_workflow.dig("on", "schedule")
+    assert_equal false, review_workflow.dig("on", "workflow_dispatch", "inputs", "renew", "default")
+    jobs = review_workflow.fetch("jobs")
+    assert_equal ["publish"], jobs.select { |_, job| job.dig("permissions", "contents") == "write" }.keys
+    publish = jobs.fetch("publish")
+    assert_equal "baseline", publish.fetch("needs")
+    assert_includes publish.fetch("if"), "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    assert_includes publish.fetch("if"), "needs.baseline.outputs.decision == 'renew'"
+    assert_equal "trivy-verified-renewal", publish.fetch("steps")[1].dig("with", "name")
+    command = publish.fetch("steps").last.fetch("run")
+    assert_includes command, "files=(.trivy-unfixed-baseline.json .trivy-baseline-review.json .security-scanner-gaps.yml)"
+    assert_includes command, 'git push origin "HEAD:refs/heads/$BRANCH"'
+    refute_match(/--force|git rebase/, command)
     assert_equal load_workflow(".github/workflows/deploy.yml").dig("env", "TRIVY_IMAGE"),
                  review_workflow.dig("env", "TRIVY_IMAGE")
     %w[

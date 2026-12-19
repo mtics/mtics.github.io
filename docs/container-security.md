@@ -148,15 +148,39 @@ fields record the required reviewed configuration. They are enforced by the CI
 workflow and supported by the retained evidence, but the report JSON format
 does not independently attest the historical command-line arguments.
 
-The manual **Trivy baseline review** workflow
+The **Trivy baseline review** workflow
 (`.github/workflows/trivy_baseline_review.yml`) collects the evidence on
 GitHub-hosted runners: it freezes one vulnerability DB, builds both images
 natively on `ubuntu-24.04` and `ubuntu-24.04-arm`, scans the four slots with
 `bin/trivy_review_scan.sh` (the deploy scan profile), runs the generator, and
 uploads `trivy-baseline-candidate` with a step summary of added and removed
-HIGH/CRITICAL rows. It never commits; the reviewer checks the changes, copies
-the two generated files into the repository, updates the curl scanner gap, and
-records the review below.
+HIGH/CRITICAL rows.
+
+### Weekly renewal
+
+Every Tuesday at 03:23 UTC, the workflow rebuilds and scans both images on
+both architectures. A manual dispatch still collects evidence only by default.
+Set `renew=true` with `review_days=30` to run the weekly checks on demand.
+Only the default branch can publish.
+
+- `unchanged` means the same inventory has already been reviewed for this
+  date or later. The tests still run and there is no new commit.
+- `renew` requires the same scanner profile, package inventories, high-risk
+  rows and finding hashes for every severity. The DB timestamp cannot move
+  backwards. The script checks each report digest and the curl findings and
+  SSH dependencies against the reviewed build. Strict release and Trivy tests
+  must pass. Only the two generated JSON files and the matching curl record
+  can be committed. The commit links to the four-report run. A concurrent
+  branch update rejects the push and requires a fresh run.
+- `review` means the inventory changed. The run retains its candidate and
+  emits a warning. Check the reports before accepting any changes. A fixable
+  HIGH/CRITICAL finding or invalid evidence fails generation before renewal.
+
+The 30-day limit is unchanged. Scanner exceptions expire independently and
+are never renewed by this workflow. An exception within 14 days of expiry
+produces a warning. The GitHub schedule does not require a local machine.
+
+### Reviewing changes
 
 Before `review_before`:
 
