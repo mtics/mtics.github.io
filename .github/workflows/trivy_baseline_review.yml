@@ -12,10 +12,6 @@ on:
         description: "Check for unchanged inventories and renew on the default branch (30 days only)"
         type: boolean
         default: false
-      codex_check:
-        description: "Test Codex even if healthy (no repair branch)"
-        type: boolean
-        default: false
       review_days:
         description: "Days until review_before (1-30)"
         required: true
@@ -39,33 +35,26 @@ jobs:
       actions: read
     outputs:
       skip: ${{ steps.check.outputs.skip }}
-      deploy: ${{ steps.check.outputs.deploy }}
     steps:
-      - name: Check for a missed Tuesday review and latest deployment
+      - name: Check for a missed Tuesday review
         id: check
-        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.event.schedule == '41 4 * * 3'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
-          SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
-          if [[ "$SCHEDULE" == '41 4 * * 3' ]]; then
-            since="$(date -u -d '36 hours ago' +%FT%TZ)"
-            runs="$(gh run list -w trivy_baseline_review.yml -b "$BRANCH" -L 50 --json databaseId,event,status,conclusion,createdAt)"
-            if jq -e --arg since "$since" --arg id "$GITHUB_RUN_ID" '
-              any(.[]; (.databaseId | tostring) != $id and
-                (.status != "completed" or
-                 (.createdAt >= $since and .event == "schedule" and .conclusion != "cancelled")))
-            ' <<< "$runs" >/dev/null; then
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "Weekly review already ran or is in progress." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+          since="$(date -u -d '36 hours ago' +%FT%TZ)"
+          runs="$(gh run list -w trivy_baseline_review.yml -b "$BRANCH" -L 50 --json databaseId,event,status,conclusion,createdAt)"
+          if jq -e --arg since "$since" --arg id "$GITHUB_RUN_ID" '
+            any(.[]; (.databaseId | tostring) != $id and
+              (.status != "completed" or
+               (.createdAt >= $since and .event == "schedule" and .conclusion != "cancelled")))
+          ' <<< "$runs" >/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Weekly review already ran or is in progress." >> "$GITHUB_STEP_SUMMARY"
           fi
-          deploy="$(gh run list -w deploy.yml -b "$BRANCH" -s completed -L 1 --json conclusion --jq '.[0].conclusion // "unknown"')"
-          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
   database:
     needs: preflight
@@ -276,7 +265,7 @@ jobs:
 
       - name: Evaluate unchanged inventories
         id: evaluate
-        if: github.event_name == 'schedule' || inputs.renew || inputs.codex_check
+        if: github.event_name == 'schedule' || inputs.renew
         run: |
           set -euo pipefail
           ruby test/trivy_renewal_test.rb
@@ -312,7 +301,7 @@ jobs:
     needs: baseline
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      !inputs.codex_check && (github.event_name == 'schedule' || inputs.renew) &&
+      (github.event_name == 'schedule' || inputs.renew) &&
       needs.baseline.outputs.decision == 'renew'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -361,132 +350,3 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
         run: gh workflow run deploy.yml --ref "$BRANCH"
-
-  maintenance:
-    needs: [preflight, database, scan-amd64, scan-arm64, baseline, publish, verify-deploy]
-    if: >-
-      !cancelled() && needs.preflight.outputs.skip != 'true' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (github.event_name == 'schedule' || inputs.renew || inputs.codex_check)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    outputs:
-      repair: ${{ steps.plan.outputs.repair }}
-    steps:
-      - name: Checkout trusted workflow revision
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - name: Read completed scans from this run
-        if: needs.scan-amd64.result == 'success' || needs.scan-arm64.result == 'success'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: trivy-review-reports-*
-          merge-multiple: true
-          path: .maintenance/reports
-
-      - name: Check evidence and independent deadlines
-        id: inspect
-        env:
-          RESULTS: >-
-            {"preflight":"${{ needs.preflight.result }}","deploy":"${{ needs.preflight.outputs.deploy }}",
-             "dispatch":"${{ needs.verify-deploy.result }}","database":"${{ needs.database.result }}","amd64":"${{ needs.scan-amd64.result }}",
-             "arm64":"${{ needs.scan-arm64.result }}","baseline":"${{ needs.baseline.result }}",
-             "publish":"${{ needs.publish.result }}"}
-          DECISION: ${{ needs.baseline.outputs.decision }}
-          CONFIGURED: ${{ secrets.OPENAI_API_KEY != '' }}
-        run: |
-          set -euo pipefail
-          python3 test/trivy_maintenance_test.py
-          python3 bin/trivy_maintenance.py inspect
-          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
-          if [[ "$CONFIGURED" != true ]]; then
-            echo "::warning::OPENAI_API_KEY is not configured. Codex is inactive."
-            echo 'Codex inactive. Configure OPENAI_API_KEY in repository Actions secrets.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Review evidence with Codex
-        if: steps.inspect.outputs.configured == 'true' && (steps.inspect.outputs.needed == 'true' || inputs.codex_check)
-        id: codex
-        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
-        with:
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          safety-strategy: drop-sudo
-          permission-profile: ":read-only"
-          codex-version: "0.179.0"
-          prompt-file: .github/codex/trivy.md
-          output-schema-file: .github/codex/trivy.schema.json
-
-      - name: Record advisory and select bounded repair
-        id: plan
-        if: steps.codex.outcome == 'success'
-        env:
-          RESPONSE: ${{ steps.codex.outputs.final-message }}
-          DEBIAN: ${{ steps.inspect.outputs.debian }}
-          CHECK_ONLY: ${{ inputs.codex_check || false }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import html, json, os
-          response = json.loads(os.environ["RESPONSE"])
-          action = response["action"]
-          if action not in ("healthy", "review", "refresh_bookworm"):
-              raise ValueError("Unknown maintenance request")
-          summary = response["summary"].strip()
-          if not summary:
-              raise ValueError("Missing review")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-              print("<pre>" + html.escape(summary[:6000]) + "</pre>", file=out)
-          if action == "refresh_bookworm" and os.environ["DEBIAN"] == "true" and os.environ["CHECK_ONLY"] == "false":
-              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                  print("repair=true", file=out)
-          PY
-
-  repair:
-    needs: maintenance
-    if: >-
-      !cancelled() && needs.maintenance.result == 'success' &&
-      needs.maintenance.outputs.repair == 'true' && !inputs.codex_check &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    permissions:
-      contents: write
-      actions: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout scanned revision
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: true
-
-      - name: Verify original reports independently
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: trivy-review-reports-*
-          merge-multiple: true
-          path: .maintenance/reports
-
-      - name: Resolve, test and stage only Debian pins
-        run: |
-          set -euo pipefail
-          python3 bin/trivy_maintenance.py refresh
-          ruby test/release_contract_test.rb -n '/test_container_os_is_fully_upgraded|test_pinned_browser_contracts/'
-          git add -- Dockerfile .devcontainer/Dockerfile test/release_contract_test.rb
-          git diff --cached --check
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "security: prepare Bookworm update for Trivy review $GITHUB_RUN_ID"
-          git push origin "HEAD:refs/heads/maintenance/trivy-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-
-      - name: Rebuild all four images on the isolated branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          branch="maintenance/trivy-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh workflow run trivy_baseline_review.yml --ref "$branch" -f review_days=30
-          echo "Review the new scan before merging [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch)." >> "$GITHUB_STEP_SUMMARY"

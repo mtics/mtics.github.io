@@ -1,9 +1,0 @@
-{
-  "type": "object",
-  "properties": {
-    "action": {"type": "string", "enum": ["healthy", "review", "refresh_bookworm"]},
-    "summary": {"type": "string"}
-  },
-  "required": ["action", "summary"],
-  "additionalProperties": false
-}
