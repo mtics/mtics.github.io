@@ -305,6 +305,41 @@ chromium-common rows for CVEs that Debian has not yet assigned a severity. The
 curl scanner gap below is unchanged (same installed version and package rows)
 and was re-reviewed with this DB.
 
+### 2026-12-19 UTC review of delivery and development images
+
+[Review run 50535680920](https://github.com/mtics/mtics.github.io/actions/runs/50535680920)
+built revision `1e9e691` on amd64 and arm64 with Debian snapshot
+`20261219T200000Z`. The four reports used Trivy 0.70.0 and one database
+updated at `2026-12-19T19:08:14.660479824Z`. Regenerating the baseline and
+manifest locally from the downloaded evidence reproduced both files byte
+for byte. Review again before **2027-01-18 UTC**.
+
+Counts below apply to each architecture after the documented package-specific
+exceptions. Each image had the same HIGH/CRITICAL set on both architectures.
+
+| Image | Previous C/H/M/L/U | Current C/H/M/L/U | Fixable C/H |
+| --- | --- | --- | --- |
+| delivery | 5 / 148 / 301 / 367 / 473 | 7 / 197 / 480 / 401 / 77 | 0 |
+| development | 19 / 478 / 2009 / 1551 / 67 | 19 / 496 / 1455 / 1447 / 100 | 0 |
+
+The snapshot includes Chromium 156.0.8078.149, Linux headers 6.1.195-1,
+PostgreSQL client libraries 15.20, and expat 2.5.0-1+deb12u6. The midnight
+snapshot lacked the expat update on both architectures. The first candidate
+was rejected, then rebuilt with the later snapshot and both identifiers for
+the existing Rails exception. The curl build and row counts remain unchanged.
+
+All residual HIGH/CRITICAL package and vulnerability pairs matched open
+Bookworm entries in the [Debian tracker](https://security-tracker.debian.org/tracker/data/json).
+Compared by binary package and vulnerability ID with the November review,
+delivery added 149 and removed 98 pairs. Development added 271 and removed
+253. Most additions came from [krb5](https://security-tracker.debian.org/tracker/source-package/krb5)
+and [ImageMagick](https://security-tracker.debian.org/tracker/source-package/imagemagick).
+Of the removed pairs, 97 and 251 respectively were resolved in the tracker.
+Trivy downgraded CVE-2026-36849 to MEDIUM in both images and CVE-2025-40025
+to LOW in development. Both remain open. Among retained development pairs,
+four gawk rows and one python3-cryptography row moved to `fix_deferred`,
+and linux-libc-dev CVE-2026-31568 moved to `will_not_fix`.
+
 ## Known curl build-configuration scanner gap
 
 Trivy reports CVE-2026-9547 for one delivery package row and four development

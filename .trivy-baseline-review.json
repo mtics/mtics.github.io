@@ -3,7 +3,7 @@
   "baseline": {
     "path": ".trivy-unfixed-baseline.json",
     "schema_version": 4,
-    "sha256": "baad1a9bbaea609aa0ca97a5dc1c0481af16b7b01073a7ae0f166c546825d913"
+    "sha256": "dafd18c58e250cef5a9c36628f7a421b8b0bfed33acd3d4976ae6b677014634e"
   },
   "scanner": {
     "name": "Trivy",
@@ -42,26 +42,26 @@
       },
       "ignore_file": {
         "path": ".trivyignore.yaml",
-        "sha256": "0ad921099b52448492a78e901cb8a286cf2fbc337ee806936f0f3c64588645d2"
+        "sha256": "362654f150264fc071e0fa098e06f839103380835dea55281feeacbc4cda9047"
       }
     }
   },
-  "trivy_version_json_sha256": "9d520716f2c9629b6f4bbb17de19b96fce22fb49c96be0445fd56dfa0cd49b9d",
+  "trivy_version_json_sha256": "acb79c682330d7cc5cde0ffc9ffce32b0b13d1b03595dd4e0e2e4c10010b0d57",
   "databases": {
     "vulnerability": {
       "schema_version": 2,
-      "updated_at": "2026-11-05T01:19:45.907162652Z",
-      "next_update": "2026-11-06T01:19:45.907162401Z",
-      "downloaded_at": "2026-11-05T05:55:54.21069522Z",
-      "sha256": "68917cddd951d3d29ab1e6bc4e1a33cf3bf160743d19276290b77afad13cfa98",
-      "metadata_sha256": "0acf6e0ab25c5f206d0bdd61b4b5d26e07ca7b0d46608b61175c0de2c8efb418",
+      "updated_at": "2026-12-19T19:08:14.660479824Z",
+      "next_update": "2026-12-20T19:08:14.660479283Z",
+      "downloaded_at": "2026-12-19T20:26:36.47187828Z",
+      "sha256": "de93d97f7fe86970663856f1850ae1b61392821bd2bbbbf07dc0710c14899895",
+      "metadata_sha256": "d35cb03c78bcbfd09835138a8c0129061c6c6bbb94bd1de098295762ff9904ab",
       "oci": {
         "repository": "ghcr.io/aquasecurity/trivy-db",
         "resolved_from": "ghcr.io/aquasecurity/trivy-db:2",
-        "manifest_digest": "sha256:40d65203dd0f8d9b45527be9b0ecaf852f9163b45781d4dede9b6f87bc7fde8c",
-        "layer_digest": "sha256:74fc3f29d888daf0f81add3a2c99982ccdafe394245f670cbed3037fbc455c36",
+        "manifest_digest": "sha256:8f82604b62773cc81a9d9ccd8c8b34dea44e0096eca340d62b8d6a456727d298",
+        "layer_digest": "sha256:a919f8defcc482df3cb4c642ddc1c9dab950ef40b6a1f5a33320142b5aeba1d6",
         "layer_media_type": "application/vnd.aquasec.trivy.db.layer.v1.tar+gzip",
-        "layer_size": 138642658
+        "layer_size": 156714757
       }
     }
   },
@@ -70,30 +70,30 @@
       "amd64": {
         "artifact_name": "mtics-al-folio:ci",
         "architecture": "amd64",
-        "created_at": "2026-11-05T06:01:02.162695569Z",
-        "image_id": "sha256:cb275d38a6f8a3265716745408ff49f8692b781d2e539d7c3bf39169400e71d6",
-        "sha256": "826ceecc8335d35749cca10cb6ed230c3848b409d446925d40e9a25f4cc986cc",
+        "created_at": "2026-12-19T20:31:07.050725748Z",
+        "image_id": "sha256:26b4dc58471bd996716696de5266eb4611918b09aa12615dbb2bb09e61684898",
+        "sha256": "f214b6169aba1e8b6f7c98d3851d1a1b60de614fa48e789254e8d0744a738c40",
         "severity_counts": {
-          "CRITICAL": 5,
-          "HIGH": 148,
-          "LOW": 367,
-          "MEDIUM": 301,
-          "UNKNOWN": 473
+          "CRITICAL": 7,
+          "HIGH": 197,
+          "LOW": 401,
+          "MEDIUM": 480,
+          "UNKNOWN": 77
         },
         "fixable_high_critical_count": 0
       },
       "arm64": {
         "artifact_name": "mtics-al-folio:release-arm64",
         "architecture": "arm64",
-        "created_at": "2026-11-05T06:02:23.415091092Z",
-        "image_id": "sha256:c23ea48bb9c3703301ccfb8e9f8745784e364c740c7dd47de7ffabe28486bee6",
-        "sha256": "933d3a92aa0f756bd07e71e73f32170677630be199cf0cc39de0df7848de53d4",
+        "created_at": "2026-12-19T20:30:24.259227162Z",
+        "image_id": "sha256:f6f00391c4ef2a3c110e8566b15ee880a39f848c5c4c8d42a929bce38e0fdd32",
+        "sha256": "2c3d48b4b8212ff4d05c7869536e51a0514de9144fcfc3e661356dbe77c37eaa",
         "severity_counts": {
-          "CRITICAL": 5,
-          "HIGH": 148,
-          "LOW": 367,
-          "MEDIUM": 301,
-          "UNKNOWN": 473
+          "CRITICAL": 7,
+          "HIGH": 197,
+          "LOW": 401,
+          "MEDIUM": 480,
+          "UNKNOWN": 77
         },
         "fixable_high_critical_count": 0
       }
@@ -102,37 +102,37 @@
       "amd64": {
         "artifact_name": "mtics-devcontainer:ci",
         "architecture": "amd64",
-        "created_at": "2026-11-05T06:01:21.231117003Z",
-        "image_id": "sha256:0dcc8aa7abc1c0fffc32cf7d4705f052ccf5af751d50a90877a5aa6ceb1cac08",
-        "sha256": "c9305b539ec26d7ac00074dabc6581d38b0eecc98899eef805552decec0933aa",
+        "created_at": "2026-12-19T20:31:28.924541631Z",
+        "image_id": "sha256:a9feafa2972d4368a475277131dd1fa249a0fcd5d9b47c7713f5e8b418fba629",
+        "sha256": "83fa3153b8b1c08c5d441c7506e73ff4e8d7e726c42f1ce3d873f94b6edeaf39",
         "severity_counts": {
           "CRITICAL": 19,
-          "HIGH": 478,
-          "LOW": 1551,
-          "MEDIUM": 2009,
-          "UNKNOWN": 67
+          "HIGH": 496,
+          "LOW": 1447,
+          "MEDIUM": 1455,
+          "UNKNOWN": 100
         },
         "fixable_high_critical_count": 0
       },
       "arm64": {
         "artifact_name": "mtics-devcontainer:release-arm64",
         "architecture": "arm64",
-        "created_at": "2026-11-05T06:02:41.515549234Z",
-        "image_id": "sha256:886c8946c580d384ed3a01210ccf173b652b955130cab0ee9a12e3faad406e5f",
-        "sha256": "3019f1dc544f4c245d5dde293f76f03d18d9af8a908ad696ef774be9fa17d55b",
+        "created_at": "2026-12-19T20:30:45.036034257Z",
+        "image_id": "sha256:ca968a10df48bda9e9290fa1058d633cd6705522668a92469fd418eeb5b413d1",
+        "sha256": "1ae0d14bd60cfa18c574b6b721bf449d2a4fee0d975ea1b3ae6f4d15bfda5610",
         "severity_counts": {
           "CRITICAL": 19,
-          "HIGH": 478,
-          "LOW": 1551,
-          "MEDIUM": 2009,
-          "UNKNOWN": 67
+          "HIGH": 496,
+          "LOW": 1447,
+          "MEDIUM": 1455,
+          "UNKNOWN": 100
         },
         "fixable_high_critical_count": 0
       }
     }
   },
   "high_critical_inventory_sha256": {
-    "delivery": "90dee3c69ee4bf829beda96dbb7bcc3adc72b542a2485bf07679c294adff7b9c",
-    "development": "ae947f697b3466c0686280828dd6547f8b24ec4222ec91cec62a9ebcfc510b56"
+    "delivery": "54c9856d3065c41910dda8dbaffab842a6a9bbab6d428f720ced7d1696d16a17",
+    "development": "f2a8c4d908e4630a994b3a1ff02127f1328f10b65503549c6a6ba5d81fa8ef5b"
   }
 }
