@@ -199,14 +199,35 @@ class ReleaseContractTest < Minitest::Test
     ignore = YAML.safe_load(read(".trivyignore.yaml"), permitted_classes: [Date])
     entries = ignore.fetch("vulnerabilities")
     assert_equal %w[vulnerabilities], ignore.keys
-    assert_equal 1, entries.length, "every Trivy suppression needs its own documented review"
-    entry = entries.first
-    assert_equal "GHSA-8474-xrp6-wh69", entry.fetch("id")
-    assert_equal %w[pkg:gem/activesupport@7.2.3.1], entry.fetch("purls"),
-                 "the suppression must stay scoped to the reviewed package version"
-    audit_review_before = read("bin/dependency_audit")[/^activesupport_exception_review_before="([^"]+)"$/, 1]
-    assert_equal Date.iso8601(audit_review_before), entry.fetch("expired_at").then { |d| d.is_a?(Date) ? d : Date.iso8601(d.to_s) }
+    audit_date = read("bin/dependency_audit")[/^activesupport_exception_review_before="([^"]+)"$/, 1]
+    expected = {
+      "CVE-2026-126080" => ["pkg:gem/activesupport@7.2.3.1", audit_date],
+      "GHSA-8474-xrp6-wh69" => ["pkg:gem/activesupport@7.2.3.1", audit_date],
+      "CVE-2025-47273" => ["pkg:pypi/setuptools@70.3.0", "2027-01-18"]
+    }
+    assert_equal expected.keys.sort, entries.map { |entry| entry.fetch("id") }.sort
+    entries.each do |entry|
+      id = entry.fetch("id")
+      purl, expiry = expected.fetch(id)
+      assert_equal %w[expired_at id purls statement], entry.keys.sort
+      assert_equal [purl], entry.fetch("purls")
+      assert_equal expiry, entry.fetch("expired_at").to_s
+      assert_includes read("docs/container-security.md"), id
+    end
     assert_includes read("docs/container-security.md"), "GHSA-8474-xrp6-wh69"
+  end
+
+  def test_pip_inventory_and_bootstrap_match_the_reviewed_wheel
+    assert_includes read("requirements-build.txt"), "pip==26.3 "
+    assert_includes read("requirements-build.txt"), "sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13"
+    %w[Dockerfile .devcontainer/Dockerfile].each do |path|
+      source = read(path)
+      assert_includes source, "pip-26.3-py3-none-any.whl"
+      assert_includes source, "--require-hashes --no-deps -r /tmp/seed.txt"
+      assert_includes source, 'not any("package_index.py" in f or "/setuptools/" in f for f in files)'
+      assert_includes source, "python3 -m venv /tmp/check-venv"
+      refute_includes source, "refresh_python_vendor"
+    end
   end
 
   def test_container_entry_points_are_directly_executable_shell_scripts
@@ -368,7 +389,7 @@ class ReleaseContractTest < Minitest::Test
 
     expected_versions = {
       "BUNDLER_VERSION" => "2.6.9",
-      "NPM_VERSION" => "11.21.1",
+      "NPM_VERSION" => "11.21.3",
       "PYTHON_VERSION" => "3.13.15"
     }
     expected_versions.each do |name, version|
@@ -735,7 +756,7 @@ class ReleaseContractTest < Minitest::Test
   def test_container_os_is_fully_upgraded_inside_the_fresh_immutable_debian_snapshot
     %w[Dockerfile .devcontainer/Dockerfile].each do |path|
       dockerfile = read(path)
-      assert_match(/^ARG DEBIAN_SNAPSHOT=20261104T200000Z$/, dockerfile)
+      assert_match(/^ARG DEBIAN_SNAPSHOT=20261219T200000Z$/, dockerfile)
       apt_stages = dockerfile
                    .split(/^FROM /)
                    .drop(1)
@@ -994,12 +1015,12 @@ class ReleaseContractTest < Minitest::Test
     %w[Dockerfile .devcontainer/Dockerfile].each do |path|
       dockerfile = read(path)
       checksum_add = <<~DOCKERFILE.strip
-        ADD --checksum=sha256:dd77c48eb845f4856c2cdba347cfb52bd877a2655a1ea48ff0c4796e3df9dd7b https://registry.npmjs.org/npm/-/npm-11.21.1.tgz /tmp/npm.tgz
+        ADD --checksum=sha256:ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514 https://registry.npmjs.org/npm/-/npm-11.21.3.tgz /tmp/npm.tgz
       DOCKERFILE
 
       assert_includes dockerfile, checksum_add,
                       "#{path} must authenticate the complete fixed npm distribution"
-      assert_match(/^ARG NPM_VERSION=11\.21\.1$/, dockerfile)
+      assert_match(/^ARG NPM_VERSION=11\.21\.3$/, dockerfile)
       refute_includes dockerfile,
                       "COPY --from=node-runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm"
       assert_includes dockerfile,
@@ -1009,16 +1030,16 @@ class ReleaseContractTest < Minitest::Test
       assert_includes dockerfile, 'test "$(npm --version)" = "${NPM_VERSION}"'
       assert_includes dockerfile,
                       'require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version'
-      undici_add = "ADD --checksum=sha256:29c4b8e0b2d86cb8795571c1959012ce057a14ecfd34858335f47c31e770a04f " \
-                   "https://registry.npmjs.org/undici/-/undici-6.29.1.tgz /tmp/undici.tgz"
-      assert_includes dockerfile, undici_add,
-                      "#{path} must authenticate the fixed undici replacement"
-      assert_includes dockerfile, '= "6.29.0"', "#{path} must confirm the bundled undici before replacing it"
-      assert_includes dockerfile,
-                      "tar -xzf /tmp/undici.tgz --strip-components=1 -C /usr/local/lib/node_modules/npm/node_modules/undici"
+      tar_add = "ADD --checksum=sha256:134ec412a04dfb0954f61f410dc4f740ed712d65715e87138de3c8c5b851e581 " \
+                "https://registry.npmjs.org/tar/-/tar-8.1.10.tgz /tmp/tar.tgz"
+      assert_includes dockerfile, tar_add
+      assert_includes dockerfile, '= "7.5.22"'
+      assert_includes dockerfile, 'git -C /usr/local/lib/node_modules/npm apply /tmp/npm-tar8.patch'
+      assert_includes dockerfile, "tar -xzf /tmp/tar.tgz --strip-components=1 -C /usr/local/lib/node_modules/npm/node_modules/tar"
+      assert_includes dockerfile, '= "8.1.10"'
       assert_includes dockerfile, '= "6.29.1"'
       assert_includes dockerfile, '= "5.0.12"'
-      assert_operator dockerfile.index("tar -xzf /tmp/npm.tgz"), :<, dockerfile.index("tar -xzf /tmp/undici.tgz")
+      assert_operator dockerfile.index("tar -xzf /tmp/npm.tgz"), :<, dockerfile.index("tar -xzf /tmp/tar.tgz")
       assert_operator dockerfile.index(checksum_add), :<, dockerfile.index("rm -rf /usr/local/lib/node_modules/npm")
     end
   end
@@ -1500,7 +1521,7 @@ class ReleaseContractTest < Minitest::Test
 
   def test_pinned_browser_contracts_run_after_each_site_build
     dockerfile = read("Dockerfile")
-    assert_match(/^ARG CHROMIUM_VERSION=156\.0\.8078\.79-1~deb12u1$/, dockerfile)
+    assert_match(/^ARG CHROMIUM_VERSION=156\.0\.8078\.149-1~deb12u1$/, dockerfile)
     assert_includes dockerfile, 'chromium="${CHROMIUM_VERSION}"'
     assert_match(/^playwright==1\.61\.0\b/, read("requirements-build.txt"))
 

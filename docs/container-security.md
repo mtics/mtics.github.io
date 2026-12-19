@@ -322,7 +322,7 @@ This is therefore a conservative package-level false positive for the exact
 installed build, not a claim that the source-package tracker is wrong. The
 evidence, affected package rows, and verification conditions are recorded in
 `.security-scanner-gaps.yml` and bound to the same DB timestamp and review
-window as the generated baseline. The record expires within 14 days and must be
+window as the generated baseline. The record expires within 30 days and must be
 removed if Trivy stops reporting it or if the package build configuration
 changes.
 
@@ -345,9 +345,30 @@ uses only `ActiveSupport::NumberHelper`. No other gem in the bundle calls
 the vulnerable code path is not reachable from the published static site. After
 the review date the audit fails with an explicit expiry message.
 
-Trivy applies the same exception through `.trivyignore.yaml`, which every deploy
-and review scan mounts with `--ignorefile`. The entry is scoped to
-`pkg:gem/activesupport@7.2.3.1` and carries `expired_at: 2027-02-03`, so Trivy
-reports the finding again after that date; the release contract test keeps the
-file to this single entry and ties its expiry to `bin/dependency_audit`. The
-generated review manifest records the ignore file's SHA256 in its scan profile.
+Trivy reports both GHSA-8474-xrp6-wh69 and [CVE-2026-126080](https://github.com/rails/rails/security/advisories/GHSA-8474-xrp6-wh69)
+for this advisory. Its exception remains scoped to
+`pkg:gem/activesupport@7.2.3.1` and expires on 2027-02-03. Bundler Audit
+continues to use the GHSA identifier.
+
+### pip vendor inventory
+
+Both images use the original, hash-locked pip 26.3 wheel for the interpreter
+and for ensurepip. The upstream SBOM identifies the bundled `pkg_resources`
+as setuptools 70.3.0. The separate build dependency setuptools 84.1.0 does
+not change the identity of that bundled code.
+
+[CVE-2025-47273](https://github.com/pypa/setuptools/security/advisories/GHSA-5rjg-fvgr-3xxf)
+affects `PackageIndex`. The pip wheel contains only the `pkg_resources` subset
+of setuptools. Both builds verify the wheel hash and reject the presence of
+`setuptools/` or `package_index.py` in that wheel. The Trivy exception covers
+only this CVE for `pkg:pypi/setuptools@70.3.0` until 2027-01-18. Recheck the
+wheel contents and remove the exception when pip drops this component.
+The review manifest binds the SHA-256 of the exact ignore file.
+
+### npm archive handling
+
+npm 11.21.3 bundles tar 7.5.22. Both images install the checksum-pinned
+tar 8.1.10 distribution and apply `bin/npm-tar8.patch` to the npm callers.
+The patch passes the input stream to tar 8, preserves pacote’s entry filter
+and extraction options, and adapts creation and listing to the new API.
+Remove the patch and replacement when npm ships a compatible fixed tar.
