@@ -25,10 +25,11 @@ class ReleaseContractTest < Minitest::Test
     .github/workflows/trivy_baseline_review.yml
   ].freeze
   # These immutable releases were checked against their official action.yml
-  # manifests. Direct actions declare node24. upload-pages-artifact is a
+  # manifests. Codex is a composite action. upload-pages-artifact is a
   # composite that delegates to upload-artifact v7.0.0 (node24) at the pinned
   # bbbca2ddaa5d8feaa63e36b76fdaad77386f024f commit.
   ACTION_PINS = {
+    "openai/codex-action" => ["72a8252ca7bc8723ad872daa57b92783c378dc11", "v1.16"],
     "actions/checkout" => ["9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0", "v7.0.0"],
     "actions/configure-pages" => ["45bfe0192ca1faeb007ade9deae92b16b8254a0d", "v6.0.0"],
     "actions/deploy-pages" => ["cd2ce8fcbc39b97be8ca5fce6e763baed58fa128", "v5.0.0"],
@@ -60,6 +61,9 @@ class ReleaseContractTest < Minitest::Test
     bin/dependency_audit
     bin/create_trivy_baseline.py
     bin/review_trivy_renewal.rb
+    bin/trivy_maintenance.py
+    .github/codex/trivy.md
+    .github/codex/trivy.schema.json
     bin/create_trivy_db_provenance.py
     bin/enforce_trivy_report.py
     bin/validate_trivy_oci_manifest.py
@@ -166,16 +170,45 @@ class ReleaseContractTest < Minitest::Test
     assert status.success?, "the workflow-generated build config must not enter release snapshots: #{stderr}"
   end
 
+  def test_codex_cannot_publish_repairs_or_extend_exceptions
+    workflow = load_workflow(".github/workflows/trivy_baseline_review.yml")
+    assert_equal false, workflow.dig("on", "workflow_dispatch", "inputs", "codex_check", "default")
+    jobs = workflow.fetch("jobs")
+    assert_equal "publish", jobs.dig("verify-deploy", "needs")
+    assert_includes jobs.dig("publish", "if"), "!inputs.codex_check"
+    %w[maintenance repair].each do |name|
+      assert_includes jobs.dig(name, "if"), "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    end
+    maintenance = jobs.fetch("maintenance")
+    assert_equal({ "contents" => "read" }, maintenance.fetch("permissions"))
+    assert_equal false, maintenance.fetch("steps").first.dig("with", "persist-credentials")
+    codex = maintenance.fetch("steps").find { |step| step["id"] == "codex" }
+    assert_includes codex.fetch("if"), "steps.inspect.outputs.configured == 'true'"
+    assert_equal ":read-only", codex.dig("with", "permission-profile")
+    assert_equal "drop-sudo", codex.dig("with", "safety-strategy")
+    refute codex.fetch("with").key?("allow-users")
+    repair = jobs.fetch("repair")
+    assert_includes repair.fetch("if"), "!inputs.codex_check"
+    assert_includes repair.fetch("if"), "needs.maintenance.outputs.repair == 'true'"
+    refute_includes repair.to_s, "OPENAI_API_KEY"
+    commands = repair.fetch("steps").map { |step| step["run"] }.compact.join("\n")
+    assert_equal ["git add -- Dockerfile .devcontainer/Dockerfile test/release_contract_test.rb"],
+                 commands.lines.grep(/^git add/).map(&:strip)
+    assert_equal ['git push origin "HEAD:refs/heads/maintenance/trivy-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"'],
+                 commands.lines.grep(/^git push/).map(&:strip)
+    refute_includes commands, "--force"
+  end
+
   def test_baseline_review_scan_matches_the_deploy_scan_profile
     deploy = read(".github/workflows/deploy.yml")
     review_scan = read("bin/trivy_review_scan.sh")
     review_workflow = load_workflow(".github/workflows/trivy_baseline_review.yml")
     assert_equal({ "contents" => "read" }, review_workflow.fetch("permissions"))
     assert_equal %w[schedule workflow_dispatch], review_workflow.fetch("on").keys.sort
-    assert_equal [{ "cron" => "23 3 * * 2" }], review_workflow.dig("on", "schedule")
+    assert_equal [{ "cron" => "23 3 * * 2" }, { "cron" => "41 4 * * 3" }], review_workflow.dig("on", "schedule")
     assert_equal false, review_workflow.dig("on", "workflow_dispatch", "inputs", "renew", "default")
     jobs = review_workflow.fetch("jobs")
-    assert_equal ["publish"], jobs.select { |_, job| job.dig("permissions", "contents") == "write" }.keys
+    assert_equal %w[publish repair], jobs.select { |_, job| job.dig("permissions", "contents") == "write" }.keys
     publish = jobs.fetch("publish")
     assert_equal "baseline", publish.fetch("needs")
     assert_includes publish.fetch("if"), "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
@@ -352,7 +385,7 @@ class ReleaseContractTest < Minitest::Test
           flunk "#{path}:#{line_number} uses unreviewed Action #{action_name}"
         end
         assert_equal expected_commit, commit,
-                     "#{path}:#{line_number} must use the reviewed native-Node24 Action release"
+                     "#{path}:#{line_number} must use the reviewed Action release"
         assert_equal expected_version, comment.to_s.strip,
                      "#{path}:#{line_number} must document the reviewed release"
         observed_actions << action_name

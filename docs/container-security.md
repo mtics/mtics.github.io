@@ -180,6 +180,35 @@ The 30-day limit is unchanged. Scanner exceptions expire independently and
 are never renewed by this workflow. An exception within 14 days of expiry
 produces a warning. The GitHub schedule does not require a local machine.
 
+A Wednesday check at 04:41 UTC covers a missed or cancelled Tuesday run.
+A successful renewal dispatches the strict Deploy site workflow. Its result
+is recorded separately in Actions.
+
+### Codex maintenance
+
+Set the repository Actions secret `OPENAI_API_KEY` to a dedicated OpenAI
+project key. Calls use that project's API budget. A missing key produces
+a warning and leaves the normal review and renewal running. To test, dispatch
+Trivy baseline review on main with `codex_check=true` and `review_days=30`.
+Check that **Review evidence with Codex** ran and that the summary contains
+its assessment. This check blocks both publication and repair.
+
+On the default branch, weekly checks and manual renewals consult Codex for
+failed jobs, inventory changes, fixable HIGH/CRITICAL findings, missing
+reports, a failed latest deployment or approaching deadlines (14 days).
+The pinned Action runs read-only without sudo. It receives the checkout
+and scan evidence. The summary appears in the public Actions run. Do not
+place secrets in reports or prompts.
+
+A separate job can act on a Bookworm refresh recommendation only after
+rechecking all four reports for a fixable Debian finding. It resolves the
+snapshot and matching Chromium version independently for both architectures,
+tests the pins and pushes only Dockerfile updates and matching expectations to
+a new `maintenance/trivy-*` branch. The branch receives its own four-image
+scan. Check the results and vendor guidance before merging. Other dependency
+changes and exceptions require review. Codex cannot accept risk, merge
+repairs, or modify the baseline.
+
 ### Reviewing changes
 
 Before `review_before`:
