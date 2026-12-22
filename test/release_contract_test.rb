@@ -772,7 +772,7 @@ class ReleaseContractTest < Minitest::Test
   def test_container_os_is_fully_upgraded_inside_the_fresh_immutable_debian_snapshot
     %w[Dockerfile .devcontainer/Dockerfile].each do |path|
       dockerfile = read(path)
-      assert_match(/^ARG DEBIAN_SNAPSHOT=20261219T200000Z$/, dockerfile)
+      assert_match(/^ARG DEBIAN_SNAPSHOT=20261222T060000Z$/, dockerfile)
       apt_stages = dockerfile
                    .split(/^FROM /)
                    .drop(1)
@@ -1537,7 +1537,7 @@ class ReleaseContractTest < Minitest::Test
 
   def test_pinned_browser_contracts_run_after_each_site_build
     dockerfile = read("Dockerfile")
-    assert_match(/^ARG CHROMIUM_VERSION=156\.0\.8078\.149-1~deb12u1$/, dockerfile)
+    assert_match(/^ARG CHROMIUM_VERSION=156\.0\.8078\.159-1~deb12u1$/, dockerfile)
     assert_includes dockerfile, 'chromium="${CHROMIUM_VERSION}"'
     assert_match(/^playwright==1\.61\.0\b/, read("requirements-build.txt"))
 
